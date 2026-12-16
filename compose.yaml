@@ -5,4 +5,6 @@ services:
     env_file: .env
     ports:
       - "${ROOMVIEW_PORT:-8780}:${ROOMVIEW_PORT:-8780}"
+    volumes:
+      - ./data:/app/data
     restart: unless-stopped

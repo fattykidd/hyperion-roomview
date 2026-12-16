@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Setup page (`/setup`): every output with the Hyperion's name, type and role, and how it is drawn. In
+  **Mapped** mode any output can be drawn at a chosen spot (including wides, transducer seats, or not at
+  all), starting from its type; **By type** follows the Hyperion.
+- **Move subs** on the room view: drag the subs (or use the arrow keys) to where they stand, or put them
+  back on their default spots.
+- Settings are saved in `config.json` in a data folder (`./data` beside `compose.yaml` in Docker) and every
+  open page updates as soon as they change.
+- Tactile transducers mapped to a seat are drawn in a strip under the room.
 - Room view: each speaker is drawn where it stands, from the type the Hyperion reports for it, whatever
   output it is on. Overhead speakers have dashed outlines, and subs are spread around the room in output
   order.

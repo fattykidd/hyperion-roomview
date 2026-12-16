@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setup · Hyperion Room View</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/setup.js" defer></script>
+</head>
+<body class="setup">
+  <header class="top narrow">
+    <div class="title">
+      <h1>Setup</h1>
+    </div>
+    <a class="button" href="/">Room view</a>
+  </header>
+
+  <main class="narrow sections">
+    <section class="panel" aria-labelledby="hyperion-heading">
+      <div class="panel-head">
+        <h2 id="hyperion-heading">Hyperion APR-16</h2>
+        <span id="connection" class="pill">Checking…</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Address</dt><dd id="host">–</dd></div>
+        <div><dt>Meter rate</dt><dd>10 readings a second, set by the Hyperion</dd></div>
+        <div><dt>Meters run</dt><dd>Only while a room view is open</dd></div>
+      </dl>
+      <p class="muted">The address is set with <code>HYPERION_HOST</code> in <code>.env</code> (or <code>--hyperion</code>).</p>
+    </section>
+
+    <section class="panel" aria-labelledby="placement-heading">
+      <div class="panel-head">
+        <h2 id="placement-heading">Speaker placement</h2>
+      </div>
+
+      <div class="switch" role="group" aria-label="Placement mode">
+        <button id="mode-type" type="button" aria-pressed="true">By type · automatic</button>
+        <button id="mode-mapped" type="button" aria-pressed="false">Mapped · manual</button>
+      </div>
+      <p id="mode-help" class="help"></p>
+
+      <div class="table-box">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col" style="width: 9%">Output</th>
+              <th scope="col" style="width: 28%">Name on the Hyperion</th>
+              <th scope="col" style="width: 10%">Type</th>
+              <th scope="col" style="width: 11%">Role</th>
+              <th scope="col" style="width: 42%">Drawn as</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+
+      <label class="check">
+        <input id="show-unused" type="checkbox">
+        Show unused outputs
+      </label>
+    </section>
+
+    <div class="save-bar">
+      <p id="save-status" class="muted" role="status"></p>
+      <a class="button" href="/">Cancel</a>
+      <button id="save" type="button" class="primary">Save</button>
+    </div>
+  </main>
+</body>
+</html>

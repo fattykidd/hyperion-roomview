@@ -7,7 +7,9 @@ import logging
 from aiohttp import web
 
 from . import __version__
+from .config import ConfigStore
 from .hyperion import Hyperion
+from .layout import SPOTS
 from .server import RoomView
 from .settings import load_settings
 
@@ -24,7 +26,9 @@ def main() -> None:
         logging.getLogger("aiohttp.access").setLevel(logging.WARNING)  # one line per request is noise
     _LOG.info("Hyperion Room View %s, following the Hyperion at %s", __version__, settings.hyperion_host)
     _LOG.info("Open http://<this machine's address>:%s in a browser", settings.port)
-    room = RoomView(Hyperion(settings.hyperion_host))
+    store = ConfigStore(settings.data, set(SPOTS))
+    _LOG.info("Settings are kept in %s", store.path.resolve())
+    room = RoomView(Hyperion(settings.hyperion_host), store)
     web.run_app(room.app(), port=settings.port, print=None)
 
 

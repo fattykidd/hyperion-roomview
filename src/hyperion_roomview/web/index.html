@@ -19,17 +19,31 @@
         <button id="view-glow" type="button" aria-pressed="false">Glow</button>
       </div>
       <button id="reset-peaks" type="button">Reset peaks</button>
+      <a class="button" href="/setup">Setup</a>
     </div>
   </header>
 
   <main class="layout">
-    <section class="stage" aria-label="Room, seen from above, screen at the top">
-      <div id="room" class="room meters">
+    <section id="stage" class="stage" aria-label="Room, seen from above, screen at the top">
+      <div class="room-bar">
+        <p id="room-hint" class="hint">Front of the room is at the top.</p>
+        <div id="edit-actions" class="edit-actions" hidden>
+          <button id="subs-reset" type="button">Default spots</button>
+          <button id="subs-cancel" type="button">Cancel</button>
+          <button id="subs-done" type="button" class="primary">Done</button>
+        </div>
+        <button id="subs-move" type="button">Move subs</button>
+      </div>
+      <div id="room" class="room">
         <div class="screen" aria-hidden="true"></div>
         <span class="screen-label" aria-hidden="true">SCREEN</span>
         <div class="overhead-zone" aria-hidden="true"></div>
         <div class="seats" aria-hidden="true">Seats</div>
       </div>
+      <section id="transducers" class="strip" aria-labelledby="transducers-heading" hidden>
+        <h2 id="transducers-heading">Tactile transducers</h2>
+        <div id="transducer-list" class="strip-list"></div>
+      </section>
       <p id="unplaced" class="muted"></p>
     </section>
 

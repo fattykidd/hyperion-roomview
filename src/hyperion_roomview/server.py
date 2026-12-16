@@ -1,8 +1,9 @@
 """
 The room view's web server.
 
-It serves the page and keeps one WebSocket per open page. Through it every page gets the outputs (what is on
-each one) when it connects and whenever they change, then every meter reading as it arrives.
+It serves the room view (``/``) and the setup page (``/setup``), a small JSON API for the settings, and one
+WebSocket per open page. Through it every page gets the outputs (what is on each one and where it is drawn)
+when it connects and whenever they change, then every meter reading as it arrives.
 
 The meter stream only runs while at least one page is open. It is closed a few seconds after the last page
 goes, so a page reload doesn't close and reopen it.
@@ -19,11 +20,12 @@ from typing import Any
 
 from aiohttp import WSMsgType, web
 
+from .config import ConfigError, ConfigStore, parse_mapping, parse_mode, parse_sub_positions
 from .hyperion import Hyperion
 from .hyperion.meters import OUTPUTS, MeterStatus, MeterStream, Reading
 from .hyperion.outputs import Output, parse_outputs, unused
 from .hyperion.state import StateStream
-from .layout import Placement, place
+from .layout import SPOTS, Placement, auto_spot, place
 
 _LOG = logging.getLogger(__name__)
 
@@ -32,14 +34,16 @@ SEND_TIMEOUT = 1.0  # a page that can't take a message this quickly misses it ra
 
 
 class RoomView:
-    """Connects the processor's streams to every open page."""
+    """Connects the processor's streams and the settings to every open page."""
 
-    def __init__(self, hyperion: Hyperion, *, stop_after: float = 5.0) -> None:
+    def __init__(self, hyperion: Hyperion, store: ConfigStore, *, stop_after: float = 5.0) -> None:
         self._hyperion = hyperion
+        self._store = store
         self._stop_after = stop_after
         self._pages: set[web.WebSocketResponse] = set()
         self._stop_timer: asyncio.TimerHandle | None = None
 
+        self.config = store.load()
         self.outputs: list[Output] = [unused(number) for number in range(1, OUTPUTS + 1)]
         self.placements: dict[int, Placement] = {}
         self.meters = MeterStream(hyperion.open_meters, self._on_reading, self._on_meter_status)
@@ -48,8 +52,12 @@ class RoomView:
     def app(self) -> web.Application:
         """The web app. The processor is followed from startup until shutdown."""
         app = web.Application()
-        app.router.add_get("/", self._index)
+        app.router.add_get("/", self._page("index.html"))
+        app.router.add_get("/setup", self._page("setup.html"))
         app.router.add_get("/ws", self._page_socket)
+        app.router.add_get("/api/setup", self._get_setup)
+        app.router.add_put("/api/placement", self._put_placement)
+        app.router.add_put("/api/subs", self._put_subs)
         app.router.add_static("/static", WEB_DIR)
         app.cleanup_ctx.append(self._lifetime)
         return app
@@ -74,8 +82,12 @@ class RoomView:
 
     # --------------------------------------------------------------- pages
 
-    async def _index(self, _request: web.Request) -> web.FileResponse:
-        return web.FileResponse(WEB_DIR / "index.html")
+    @staticmethod
+    def _page(name: str):
+        async def serve(_request: web.Request) -> web.FileResponse:
+            return web.FileResponse(WEB_DIR / name)
+
+        return serve
 
     async def _page_socket(self, request: web.Request) -> web.WebSocketResponse:
         page = web.WebSocketResponse(heartbeat=30)
@@ -120,6 +132,57 @@ class RoomView:
             _LOG.info("No page is open, closing the meter stream")
             asyncio.get_running_loop().create_task(self.meters.stop())
 
+    # --------------------------------------------------------------- the settings API
+
+    async def _get_setup(self, _request: web.Request) -> web.Response:
+        """What the setup page needs: the settings, every output with its automatic spot, and every spot."""
+        outputs = [{**output.to_json(), "auto": auto_spot(output)} for output in self.outputs]
+        return web.json_response(
+            {
+                "hyperion": {"host": self._hyperion.host, "connected": self.speakers.live},
+                "config": self.config.to_json(),
+                "outputs": outputs,
+                "spots": [spot.to_json() for spot in SPOTS.values()],
+            }
+        )
+
+    async def _put_placement(self, request: web.Request) -> web.Response:
+        """The setup page's choices: ``{"mode": ..., "mapping": {...}}``."""
+        body = await self._json_body(request)
+        try:
+            mode = parse_mode(body.get("mode"))
+            mapping = parse_mapping(body.get("mapping", {}), set(SPOTS))
+        except ConfigError as err:
+            raise web.HTTPBadRequest(text=str(err)) from None
+        self.config.mode, self.config.mapping = mode, mapping
+        await self._settings_changed()
+        return web.json_response(self.config.to_json())
+
+    async def _put_subs(self, request: web.Request) -> web.Response:
+        """Where the subs were moved to: ``{"positions": {"4": [x, y], ...}}``. An empty object resets them."""
+        body = await self._json_body(request)
+        try:
+            self.config.sub_positions = parse_sub_positions(body.get("positions", {}))
+        except ConfigError as err:
+            raise web.HTTPBadRequest(text=str(err)) from None
+        await self._settings_changed()
+        return web.json_response(self.config.to_json())
+
+    @staticmethod
+    async def _json_body(request: web.Request) -> dict[str, Any]:
+        try:
+            body = await request.json()
+        except ValueError:
+            raise web.HTTPBadRequest(text="the body must be JSON") from None
+        if not isinstance(body, dict):
+            raise web.HTTPBadRequest(text="the body must be a JSON object")
+        return body
+
+    async def _settings_changed(self) -> None:
+        self._store.save(self.config)
+        self.placements = place(self.outputs, self.config)
+        await self._send_all(self._outputs_message())
+
     # --------------------------------------------------------------- the processor
 
     async def _on_speakers(self, state: dict[str, Any]) -> None:
@@ -127,7 +190,7 @@ class RoomView:
         if outputs is None or outputs == self.outputs:
             return
         self.outputs = outputs
-        self.placements = place(outputs)
+        self.placements = place(outputs, self.config)
         _LOG.info("Outputs in use: %s", ", ".join(f"{o.number} {o.name}" for o in outputs if o.enabled) or "none")
         await self._send_all(self._outputs_message())
 
@@ -142,7 +205,7 @@ class RoomView:
     # --------------------------------------------------------------- sending
 
     def _outputs_message(self) -> dict[str, Any]:
-        """Every output, and where the ones in use are drawn (``place`` is null for one that can't be placed)."""
+        """Every output, and where the ones in use are drawn (``place`` is null for one that isn't drawn)."""
         return {
             "type": "outputs",
             "outputs": [

@@ -8,6 +8,8 @@ from typing import Any
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+from hyperion_roomview.config import ConfigStore
+from hyperion_roomview.layout import SPOTS
 from hyperion_roomview.server import RoomView
 
 from .fakes import FakeStream, quiet, wait_until
@@ -15,6 +17,8 @@ from .fakes import FakeStream, quiet, wait_until
 
 class FakeHyperion:
     """The processor: a fake meter stream, and a state connection that never comes up."""
+
+    host = "192.0.2.1"
 
     def __init__(self) -> None:
         self.meters = FakeStream()
@@ -31,9 +35,10 @@ class FakeHyperion:
 
 
 @pytest.fixture
-async def setup():
+async def setup(tmp_path):
     hyperion = FakeHyperion()
-    room = RoomView(hyperion, stop_after=0.05)  # type: ignore[arg-type]
+    store = ConfigStore(tmp_path, set(SPOTS))
+    room = RoomView(hyperion, store, stop_after=0.05)  # type: ignore[arg-type]
     room.meters._reconnect_min = 0.01  # quick retries for the tests
     client = TestClient(TestServer(room.app()))
     await client.start_server()
@@ -93,3 +98,42 @@ async def test_reset_peaks_from_a_page(setup) -> None:
     hyperion.meters.send(quiet(ch1=-30))
     assert (await next_of(page, "levels"))["peaks"][0] == -30
     await page.close()
+
+
+async def test_the_setup_page_and_its_data_are_served(setup) -> None:
+    _, _, client = setup
+    assert (await client.get("/setup")).status == 200
+    data = await (await client.get("/api/setup")).json()
+    assert data["config"]["mode"] == "type"
+    assert len(data["outputs"]) == 20
+    assert {"key": "C", "label": "C", "name": "Center", "kind": "bed"} in data["spots"]
+
+
+async def test_saving_the_placement_updates_every_page(setup, tmp_path) -> None:
+    _, room, client = setup
+    page = await client.ws_connect("/ws")
+    await next_of(page, "outputs")
+
+    response = await client.put("/api/placement", json={"mode": "mapped", "mapping": {"3": "Lw"}})
+    assert response.status == 200
+    assert room.config.mapping == {3: "Lw"}
+    assert '"Lw"' in (tmp_path / "config.json").read_text()
+    await next_of(page, "outputs")  # the page is told
+    await page.close()
+
+
+async def test_bad_settings_are_refused(setup) -> None:
+    _, room, client = setup
+    response = await client.put("/api/placement", json={"mode": "sideways", "mapping": {}})
+    assert response.status == 400
+    response = await client.put("/api/placement", json={"mode": "mapped", "mapping": {"3": "Moon"}})
+    assert response.status == 400
+    assert room.config.mode == "type"  # nothing changed
+
+
+async def test_moving_and_resetting_the_subs(setup) -> None:
+    _, room, client = setup
+    assert (await client.put("/api/subs", json={"positions": {"4": [20, 30]}})).status == 200
+    assert room.config.sub_positions == {4: (20.0, 30.0)}
+    assert (await client.put("/api/subs", json={"positions": {}})).status == 200
+    assert room.config.sub_positions == {}

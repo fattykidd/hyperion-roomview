@@ -10,6 +10,6 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" ROOMVIEW_DATA=/app/data
 EXPOSE 8780
 CMD ["hyperion-roomview"]
