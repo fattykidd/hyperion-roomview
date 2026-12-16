@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hyperion Room View</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="title">
+      <h1>Hyperion Room View</h1>
+      <span id="status" class="pill" role="status">Connecting…</span>
+    </div>
+    <button id="reset-peaks" type="button">Reset peaks</button>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="outputs-heading">
+      <div class="panel-head">
+        <h2 id="outputs-heading">Outputs</h2>
+        <div class="legend" aria-hidden="true">
+          <span><i class="swatch level"></i>Level</span>
+          <span><i class="swatch peak"></i>Peak hold</span>
+          <span>−60 to 0 dB</span>
+        </div>
+      </div>
+      <ol id="outputs" class="outputs"></ol>
+      <p id="unused" class="muted"></p>
+    </section>
+  </main>
+
+  <template id="output-row">
+    <li class="output">
+      <span class="number"></span>
+      <span class="name"></span>
+      <span class="type"></span>
+      <span class="meter"><span class="level"></span><span class="peak"></span></span>
+      <span class="db"></span>
+      <span class="clip">CLIP</span>
+    </li>
+  </template>
+</body>
+</html>

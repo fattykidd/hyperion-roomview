@@ -1,0 +1,8 @@
+services:
+  hyperion-roomview:
+    build: .
+    container_name: hyperion-roomview
+    env_file: .env
+    ports:
+      - "${ROOMVIEW_PORT:-8780}:${ROOMVIEW_PORT:-8780}"
+    restart: unless-stopped
