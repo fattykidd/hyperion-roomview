@@ -4,12 +4,15 @@ A live view of what every speaker connected to an AudioControl Hyperion APR-16 i
 It reads the processor's own level meters, the levels after Dirac, bass management and the upmixer, so it
 works the same for a PS5, an Apple TV, a streamer or a media player.
 
-> **Status: early development (step 1 of 5).** The page shows every output in use as a live level meter with
-> peak hold and clip warnings. The room view, Glow mode, setup page and Soundstage support come next.
+> **Status: early development (step 2 of 5).** The room view works, in Meters and Glow views. The setup page
+> (manual mapping, moving the subs), packaged builds and Soundstage support come next.
 
 ## What it does today
 
-- Follows the Hyperion's speaker set-up, so each output shows the speaker on it, whatever output it is wired to.
+- Draws your room from above with every speaker where it stands, placed by the speaker type the Hyperion
+  reports, whatever output it is wired to.
+- Two views: **Meters** (a level bar with peak hold on each speaker) and **Glow** (each speaker a light that
+  brightens with its level and turns red when it clips).
 - Shows a live level for every output in use, about 10 times a second, with a held peak and a clip warning
   that stays on for two seconds.
 - Opens the processor's meter stream only while a page is open, and closes it shortly after the last one goes.

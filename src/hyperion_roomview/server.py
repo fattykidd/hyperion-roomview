@@ -23,6 +23,7 @@ from .hyperion import Hyperion
 from .hyperion.meters import OUTPUTS, MeterStatus, MeterStream, Reading
 from .hyperion.outputs import Output, parse_outputs, unused
 from .hyperion.state import StateStream
+from .layout import Placement, place
 
 _LOG = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ class RoomView:
         self._stop_timer: asyncio.TimerHandle | None = None
 
         self.outputs: list[Output] = [unused(number) for number in range(1, OUTPUTS + 1)]
+        self.placements: dict[int, Placement] = {}
         self.meters = MeterStream(hyperion.open_meters, self._on_reading, self._on_meter_status)
         self.speakers = StateStream("speakers", hyperion.open_state, self._on_speakers)
 
@@ -125,6 +127,7 @@ class RoomView:
         if outputs is None or outputs == self.outputs:
             return
         self.outputs = outputs
+        self.placements = place(outputs)
         _LOG.info("Outputs in use: %s", ", ".join(f"{o.number} {o.name}" for o in outputs if o.enabled) or "none")
         await self._send_all(self._outputs_message())
 
@@ -139,7 +142,17 @@ class RoomView:
     # --------------------------------------------------------------- sending
 
     def _outputs_message(self) -> dict[str, Any]:
-        return {"type": "outputs", "outputs": [output.to_json() for output in self.outputs]}
+        """Every output, and where the ones in use are drawn (``place`` is null for one that can't be placed)."""
+        return {
+            "type": "outputs",
+            "outputs": [
+                {
+                    **output.to_json(),
+                    "place": placement.to_json() if (placement := self.placements.get(output.number)) else None,
+                }
+                for output in self.outputs
+            ],
+        }
 
     async def _send_all(self, message: dict[str, Any]) -> None:
         if not self._pages:

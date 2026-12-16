@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Room view: each speaker is drawn where it stands, from the type the Hyperion reports for it, whatever
+  output it is on. Overhead speakers have dashed outlines, and subs are spread around the room in output
+  order.
+- Meters and Glow views. In Glow each speaker is a light that brightens with its level and turns red on a
+  clip. The choice is remembered in the browser.
+- Levels fade from one reading to the next (100 ms), so the motion is smooth at 10 readings a second.
+- A speaker whose type this version doesn't know still has its meter in the list, and its type is logged.
 - Live level meters for every output in use on the Hyperion, with peak hold, a two-second clip warning and
   a Reset Peaks button.
 - Output names and types follow the Hyperion's speaker set-up, on any of its 20 outputs.

@@ -13,32 +13,60 @@
       <h1>Hyperion Room View</h1>
       <span id="status" class="pill" role="status">Connecting…</span>
     </div>
-    <button id="reset-peaks" type="button">Reset peaks</button>
+    <div class="actions">
+      <div class="switch" role="group" aria-label="View">
+        <button id="view-meters" type="button" aria-pressed="true">Meters</button>
+        <button id="view-glow" type="button" aria-pressed="false">Glow</button>
+      </div>
+      <button id="reset-peaks" type="button">Reset peaks</button>
+    </div>
   </header>
 
-  <main>
-    <section class="panel" aria-labelledby="outputs-heading">
+  <main class="layout">
+    <section class="stage" aria-label="Room, seen from above, screen at the top">
+      <div id="room" class="room meters">
+        <div class="screen" aria-hidden="true"></div>
+        <span class="screen-label" aria-hidden="true">SCREEN</span>
+        <div class="overhead-zone" aria-hidden="true"></div>
+        <div class="seats" aria-hidden="true">Seats</div>
+      </div>
+      <p id="unplaced" class="muted"></p>
+    </section>
+
+    <aside class="panel" aria-labelledby="outputs-heading">
       <div class="panel-head">
-        <h2 id="outputs-heading">Outputs</h2>
+        <h2 id="outputs-heading">All outputs</h2>
         <div class="legend" aria-hidden="true">
           <span><i class="swatch level"></i>Level</span>
-          <span><i class="swatch peak"></i>Peak hold</span>
+          <span><i class="swatch peak"></i>Peak</span>
           <span>−60 to 0 dB</span>
         </div>
       </div>
       <ol id="outputs" class="outputs"></ol>
       <p id="unused" class="muted"></p>
-    </section>
+    </aside>
   </main>
 
-  <template id="output-row">
+  <template id="speaker-template">
+    <div class="speaker">
+      <div class="card">
+        <div class="card-head"><span class="label"></span><span class="db"></span></div>
+        <span class="meter"><span class="level"></span><span class="peak"></span></span>
+        <span class="clip">CLIP</span>
+      </div>
+      <div class="orb-wrap">
+        <span class="orb"></span>
+        <span class="orb-label"></span>
+      </div>
+    </div>
+  </template>
+
+  <template id="output-template">
     <li class="output">
       <span class="number"></span>
       <span class="name"></span>
-      <span class="type"></span>
       <span class="meter"><span class="level"></span><span class="peak"></span></span>
       <span class="db"></span>
-      <span class="clip">CLIP</span>
     </li>
   </template>
 </body>
