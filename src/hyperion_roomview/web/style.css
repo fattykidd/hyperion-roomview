@@ -21,6 +21,9 @@
 
 * { box-sizing: border-box; }
 
+a { color: var(--blue-text); }
+a:hover { color: #a8ceff; }
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -324,6 +327,28 @@ a.button:hover { border-color: var(--blue); }
 code { padding: 1px 5px; border-radius: 4px; background: var(--raised); font-size: 12px; }
 
 .help { max-width: 720px; margin: 12px 0 16px; color: var(--muted); }
+.help.small { margin: 8px 0 0; font-size: 13px; }
+.help[hidden], .placement[hidden], .save-bar[hidden] { display: none; }
+
+.host-form { margin-bottom: 20px; }
+.host-form label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+.host-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.host-row input {
+  flex: 1 1 220px;
+  max-width: 320px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--text);
+  font: inherit;
+}
+.host-row input[readonly] { color: var(--muted); }
+.result { margin: 10px 0 0; font-size: 14px; }
+.result:empty { display: none; }
+.result.ok { color: var(--blue-text); }
+.result.bad { color: var(--red-text); }
 
 .table-box { overflow-x: auto; }
 .table {

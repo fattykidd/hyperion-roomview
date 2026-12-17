@@ -1,6 +1,6 @@
 "use strict";
 
-// The setup page: how each output is placed in the room. "By type" follows the Hyperion; "Mapped" lets each
+// The setup page: the Hyperion's address, then how each output is placed in the room. "By type" follows the Hyperion; "Mapped" lets each
 // output be drawn at a chosen spot, starting from its type. Saving updates every open room view.
 
 const KIND_GROUPS = [
@@ -22,7 +22,15 @@ const help = {
 const $ = (id) => document.getElementById(id);
 const els = {
   connection: $("connection"),
+  hostForm: $("host-form"),
   host: $("host"),
+  hostTest: $("host-test"),
+  hostSave: $("host-save"),
+  hostHelp: $("host-help"),
+  hostResult: $("host-result"),
+  placement: $("placement"),
+  placementWaiting: $("placement-waiting"),
+  saveBar: $("save-bar"),
   modeType: $("mode-type"),
   modeMapped: $("mode-mapped"),
   modeHelp: $("mode-help"),
@@ -142,23 +150,107 @@ function showDirty() {
   else if (els.saveStatus.textContent === "Unsaved changes") els.saveStatus.textContent = "";
 }
 
-async function load() {
+/** Read the settings and what the Hyperion reports. Returns how many outputs are in use. */
+async function load({ keepEdits = false } = {}) {
   const response = await fetch("/api/setup");
   const data = await response.json();
   spots = new Map(data.spots.map((spot) => [spot.key, spot]));
   outputs = data.outputs;
   saved = { mode: data.config.mode, mapping: { ...data.config.mapping } };
-  mode = saved.mode;
-  mapping = { ...saved.mapping };
+  if (!keepEdits) {
+    mode = saved.mode;
+    mapping = { ...saved.mapping };
+  }
 
-  els.host.textContent = data.hyperion.host;
+  const { host, locked, connected } = data.hyperion;
+  if (document.activeElement !== els.host) els.host.value = host ?? "";
+  els.host.readOnly = locked;
+  els.hostTest.hidden = locked;
+  els.hostSave.hidden = locked;
+  if (locked) els.hostHelp.textContent = "Set by HYPERION_HOST in .env (or --hyperion), so it can't be changed here.";
+
   const inUse = outputs.filter((o) => o.enabled).length;
-  els.connection.textContent = data.hyperion.connected
-    ? `Connected · ${inUse} of ${outputs.length} outputs in use`
-    : "Not connected, retrying";
-  els.connection.className = `pill ${data.hyperion.connected ? "live" : "lost"}`;
+  if (!host) {
+    els.connection.textContent = "Not set up yet";
+    els.connection.className = "pill";
+  } else if (connected) {
+    els.connection.textContent = `Connected · ${inUse} of ${outputs.length} outputs in use`;
+    els.connection.className = "pill live";
+  } else {
+    els.connection.textContent = "Not connected, retrying";
+    els.connection.className = "pill lost";
+  }
+
+  const ready = inUse > 0;
+  els.placement.hidden = !ready;
+  els.saveBar.hidden = !ready;
+  els.placementWaiting.hidden = ready;
+  els.placementWaiting.textContent = host
+    ? "Waiting for the Hyperion to report its speakers…"
+    : "Connect to your Hyperion above to see its outputs here.";
+  if (!host) els.host.focus();
   render();
+  return inUse;
 }
+
+// ------------------------------------------------------------------ the address
+
+function showResult(text, ok) {
+  els.hostResult.textContent = text;
+  els.hostResult.className = `result ${ok === undefined ? "" : ok ? "ok" : "bad"}`;
+}
+
+async function checkHost() {
+  showResult(`Looking for a Hyperion at ${els.host.value.trim() || "…"}`);
+  const response = await fetch("/api/hyperion/check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ host: els.host.value }),
+  });
+  const result = await response.json();
+  showResult(result.message, result.ok);
+  return result;
+}
+
+async function saveHost() {
+  const check = await checkHost();
+  if (!check.ok) return;
+  const response = await fetch("/api/hyperion", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ host: check.host }),
+  });
+  if (!response.ok) {
+    showResult(`Couldn't save the address: ${await response.text()}`, false);
+    return;
+  }
+  showResult(`Saved. ${check.message}`, true);
+  for (let tries = 0; tries < 20; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if ((await load()) > 0) break;
+  }
+  const link = document.createElement("a");
+  link.href = "/";
+  link.textContent = "Open the room view";
+  els.hostResult.append(" ", link);
+}
+
+async function busy(work) {
+  els.hostTest.disabled = els.hostSave.disabled = true;
+  try {
+    await work();
+  } catch (error) {
+    showResult(`Something went wrong: ${error.message}`, false);
+  } finally {
+    els.hostTest.disabled = els.hostSave.disabled = false;
+  }
+}
+
+els.hostTest.addEventListener("click", () => busy(checkHost));
+els.hostForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!els.host.readOnly) busy(saveHost);
+});
 
 async function save() {
   els.save.disabled = true;

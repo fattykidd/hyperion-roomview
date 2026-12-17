@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from hyperion_roomview.config import Config, ConfigError, ConfigStore, parse_mapping, parse_sub_positions
+from hyperion_roomview.config import (
+    Config,
+    ConfigError,
+    ConfigStore,
+    parse_host,
+    parse_mapping,
+    parse_sub_positions,
+)
 from hyperion_roomview.layout import SPOTS
 
 
@@ -49,3 +56,26 @@ def test_positions_are_kept_inside_the_room() -> None:
 def test_a_position_must_be_two_numbers() -> None:
     with pytest.raises(ConfigError):
         parse_sub_positions({"4": [10]})
+
+
+def test_the_address_is_kept(store: ConfigStore) -> None:
+    store.save(Config(hyperion_host="192.168.50.170"))
+    assert store.load().hyperion_host == "192.168.50.170"
+
+
+@pytest.mark.parametrize(
+    ("typed", "kept"),
+    [
+        ("192.168.1.20", "192.168.1.20"),
+        (" http://192.168.1.20/ ", "192.168.1.20"),
+        ("hyperion.local:80", "hyperion.local:80"),
+    ],
+)
+def test_addresses_are_tidied(typed: str, kept: str) -> None:
+    assert parse_host(typed) == kept
+
+
+@pytest.mark.parametrize("typed", ["", "two words", "a/b", "http://"])
+def test_things_that_arent_addresses_are_refused(typed: str) -> None:
+    with pytest.raises(ConfigError):
+        parse_host(typed)

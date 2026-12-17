@@ -2,7 +2,7 @@
 The room view's web server.
 
 It serves the room view (``/``) and the setup page (``/setup``), a small JSON API for the settings, and one
-WebSocket per open page. Through it every page gets the outputs (what is on each one and where it is drawn)
+WebSocket per open page. Until the Hyperion's address is known, ``/`` leads to the setup page to ask for it. Through it every page gets the outputs (what is on each one and where it is drawn)
 when it connects and whenever they change, then every meter reading as it arrives.
 
 The meter stream only runs while at least one page is open. It is closed a few seconds after the last page
@@ -20,7 +20,7 @@ from typing import Any
 
 from aiohttp import WSMsgType, web
 
-from .config import ConfigError, ConfigStore, parse_mapping, parse_mode, parse_sub_positions
+from .config import ConfigError, ConfigStore, parse_host, parse_mapping, parse_mode, parse_sub_positions
 from .hyperion import Hyperion
 from .hyperion.meters import OUTPUTS, MeterStatus, MeterStream, Reading
 from .hyperion.outputs import Output, parse_outputs, unused
@@ -36,14 +36,23 @@ SEND_TIMEOUT = 1.0  # a page that can't take a message this quickly misses it ra
 class RoomView:
     """Connects the processor's streams and the settings to every open page."""
 
-    def __init__(self, hyperion: Hyperion, store: ConfigStore, *, stop_after: float = 5.0) -> None:
+    def __init__(
+        self, hyperion: Hyperion, store: ConfigStore, *, host_locked: bool = False, stop_after: float = 5.0
+    ) -> None:
+        """
+        :param host_locked: the address came from the environment or command line, so the setup page shows
+            it but can't change it. Otherwise the address saved by the setup page is used.
+        """
         self._hyperion = hyperion
         self._store = store
+        self._host_locked = host_locked
         self._stop_after = stop_after
         self._pages: set[web.WebSocketResponse] = set()
         self._stop_timer: asyncio.TimerHandle | None = None
 
         self.config = store.load()
+        if not host_locked:
+            hyperion.host = self.config.hyperion_host
         self.outputs: list[Output] = [unused(number) for number in range(1, OUTPUTS + 1)]
         self.placements: dict[int, Placement] = {}
         self.meters = MeterStream(hyperion.open_meters, self._on_reading, self._on_meter_status)
@@ -52,10 +61,12 @@ class RoomView:
     def app(self) -> web.Application:
         """The web app. The processor is followed from startup until shutdown."""
         app = web.Application()
-        app.router.add_get("/", self._page("index.html"))
+        app.router.add_get("/", self._room_page)
         app.router.add_get("/setup", self._page("setup.html"))
         app.router.add_get("/ws", self._page_socket)
         app.router.add_get("/api/setup", self._get_setup)
+        app.router.add_post("/api/hyperion/check", self._check_hyperion)
+        app.router.add_put("/api/hyperion", self._put_hyperion)
         app.router.add_put("/api/placement", self._put_placement)
         app.router.add_put("/api/subs", self._put_subs)
         app.router.add_static("/static", WEB_DIR)
@@ -64,7 +75,10 @@ class RoomView:
 
     async def _lifetime(self, _app: web.Application) -> AsyncIterator[None]:
         await self._hyperion.open()
-        self.speakers.start()
+        if self._hyperion.host:
+            self.speakers.start()
+        else:
+            _LOG.info("No address for the Hyperion yet: open the room view to set it up")
         try:
             yield
         finally:
@@ -81,6 +95,11 @@ class RoomView:
         await self._hyperion.close()
 
     # --------------------------------------------------------------- pages
+
+    async def _room_page(self, _request: web.Request) -> web.StreamResponse:
+        if not self._hyperion.host:
+            raise web.HTTPFound("/setup")
+        return web.FileResponse(WEB_DIR / "index.html")
 
     @staticmethod
     def _page(name: str):
@@ -118,7 +137,8 @@ class RoomView:
         if self._stop_timer is not None:
             self._stop_timer.cancel()
             self._stop_timer = None
-        self.meters.start()
+        if self._hyperion.host:
+            self.meters.start()
 
     def _page_closed(self) -> None:
         if self._pages or self._stop_timer is not None:
@@ -139,12 +159,56 @@ class RoomView:
         outputs = [{**output.to_json(), "auto": auto_spot(output)} for output in self.outputs]
         return web.json_response(
             {
-                "hyperion": {"host": self._hyperion.host, "connected": self.speakers.live},
+                "hyperion": {
+                    "host": self._hyperion.host,
+                    "locked": self._host_locked,
+                    "connected": self.speakers.live,
+                },
                 "config": self.config.to_json(),
                 "outputs": outputs,
                 "spots": [spot.to_json() for spot in SPOTS.values()],
             }
         )
+
+    async def _check_hyperion(self, request: web.Request) -> web.Response:
+        """Test an address before it is saved: ``{"host": "..."}``."""
+        body = await self._json_body(request)
+        try:
+            host = parse_host(body.get("host"))
+        except ConfigError as err:
+            return web.json_response({"ok": False, "message": str(err)})
+        result = await self._hyperion.check(host)
+        return web.json_response({"ok": result.ok, "message": result.message, "host": host})
+
+    async def _put_hyperion(self, request: web.Request) -> web.Response:
+        """Use and save a new address: ``{"host": "..."}``."""
+        if self._host_locked:
+            raise web.HTTPConflict(
+                text="The address is set by HYPERION_HOST or --hyperion, so it can't be changed here."
+            )
+        body = await self._json_body(request)
+        try:
+            host = parse_host(body.get("host"))
+        except ConfigError as err:
+            raise web.HTTPBadRequest(text=str(err)) from None
+        self.config.hyperion_host = host
+        self._store.save(self.config)
+        await self._use_host(host)
+        return web.json_response(self.config.to_json())
+
+    async def _use_host(self, host: str) -> None:
+        """Follow the Hyperion at a new address, from scratch."""
+        _LOG.info("Following the Hyperion at %s", host)
+        await self.meters.stop()
+        await self.speakers.stop()
+        self._hyperion.host = host
+        self.meters.reset_peaks()
+        self.outputs = [unused(number) for number in range(1, OUTPUTS + 1)]
+        self.placements = {}
+        await self._send_all(self._outputs_message())
+        self.speakers.start()
+        if self._pages:
+            self.meters.start()
 
     async def _put_placement(self, request: web.Request) -> web.Response:
         """The setup page's choices: ``{"mode": ..., "mapping": {...}}``."""

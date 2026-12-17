@@ -1,8 +1,11 @@
 services:
   hyperion-roomview:
+    image: ghcr.io/fattykidd/hyperion-roomview:latest
     build: .
     container_name: hyperion-roomview
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false  # only needed to fix the address or change the port
     ports:
       - "${ROOMVIEW_PORT:-8780}:${ROOMVIEW_PORT:-8780}"
     volumes:

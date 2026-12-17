@@ -5,8 +5,8 @@ The room view's own settings, made on the setup page and the room view, kept in 
   first and falls back to the type for any output not in it.
 - ``mapping``: output number -> spot key (see layout.SPOTS), or ``none`` to leave that output out of the room.
 - ``sub_positions``: output number -> (x, y) in % of the room, where a sub was moved to. Used in both modes.
-
-The Hyperion's address is not kept here: it comes from the environment or the command line.
+- ``hyperion_host``: the Hyperion's address, as entered on the setup page. An address given in the
+  environment or on the command line is used instead, and is never written here.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,9 @@ MODES = ("type", "mapped")
 NOT_DRAWN = "none"
 CONFIG_FILE = "config.json"
 
+# A host name or IPv4 address, with an optional port: "192.168.1.20", "hyperion-02a999.local", "10.0.0.5:80".
+_HOST = re.compile(r"^(?=.{1,253}(?::\d{1,5})?$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?$")
+
 
 class ConfigError(ValueError):
     """Settings that can't be used, with a message for whoever sent them."""
@@ -37,13 +41,25 @@ class Config:
     mode: str = "type"
     mapping: dict[int, str] = field(default_factory=dict)
     sub_positions: dict[int, tuple[float, float]] = field(default_factory=dict)
+    hyperion_host: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
+            "hyperion_host": self.hyperion_host,
             "mode": self.mode,
             "mapping": {str(number): key for number, key in sorted(self.mapping.items())},
             "sub_positions": {str(number): list(xy) for number, xy in sorted(self.sub_positions.items())},
         }
+
+
+def parse_host(value: Any) -> str:
+    """An address as typed, tidied: "http://192.168.1.20/" becomes "192.168.1.20"."""
+    if not isinstance(value, str):
+        raise ConfigError("the address must be text")
+    host = value.strip().removeprefix("http://").removeprefix("https://").rstrip("/")
+    if not _HOST.match(host):
+        raise ConfigError(f"{value.strip() or 'an empty address'!r} isn't an address, e.g. 192.168.1.20")
+    return host
 
 
 def parse_mode(value: Any) -> str:
@@ -107,7 +123,9 @@ class ConfigStore:
             return Config()
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
+            host = data.get("hyperion_host")
             return Config(
+                hyperion_host=parse_host(host) if host else None,
                 mode=parse_mode(data.get("mode", "type")),
                 mapping=parse_mapping(data.get("mapping", {}), self._spot_keys),
                 sub_positions=parse_sub_positions(data.get("sub_positions", {})),

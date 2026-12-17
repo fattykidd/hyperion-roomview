@@ -21,12 +21,23 @@
         <h2 id="hyperion-heading">Hyperion APR-16</h2>
         <span id="connection" class="pill">Checking…</span>
       </div>
+      <form id="host-form" class="host-form">
+        <label for="host">Address</label>
+        <div class="host-row">
+          <input id="host" name="host" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="e.g. 192.168.1.20" aria-describedby="host-help host-result">
+          <button id="host-test" type="button">Test connection</button>
+          <button id="host-save" type="submit" class="primary">Save address</button>
+        </div>
+        <p id="host-help" class="help small">
+          The Hyperion's IP address, as shown in its web page's address bar or in your router.
+        </p>
+        <p id="host-result" class="result" role="status"></p>
+      </form>
       <dl class="facts">
-        <div><dt>Address</dt><dd id="host">–</dd></div>
         <div><dt>Meter rate</dt><dd>10 readings a second, set by the Hyperion</dd></div>
         <div><dt>Meters run</dt><dd>Only while a room view is open</dd></div>
       </dl>
-      <p class="muted">The address is set with <code>HYPERION_HOST</code> in <code>.env</code> (or <code>--hyperion</code>).</p>
     </section>
 
     <section class="panel" aria-labelledby="placement-heading">
@@ -34,6 +45,9 @@
         <h2 id="placement-heading">Speaker placement</h2>
       </div>
 
+      <p id="placement-waiting" class="help" hidden>Connect to your Hyperion above to see its outputs here.</p>
+
+      <div id="placement" class="placement">
       <div class="switch" role="group" aria-label="Placement mode">
         <button id="mode-type" type="button" aria-pressed="true">By type · automatic</button>
         <button id="mode-mapped" type="button" aria-pressed="false">Mapped · manual</button>
@@ -59,9 +73,10 @@
         <input id="show-unused" type="checkbox">
         Show unused outputs
       </label>
+      </div>
     </section>
 
-    <div class="save-bar">
+    <div id="save-bar" class="save-bar">
       <p id="save-status" class="muted" role="status"></p>
       <a class="button" href="/">Cancel</a>
       <button id="save" type="button" class="primary">Save</button>

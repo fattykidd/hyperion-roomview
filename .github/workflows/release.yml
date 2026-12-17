@@ -1,0 +1,53 @@
+name: Release
+
+# Pushing a version tag (v0.1.0, or v0.1.0-beta.1 for a pre-release) builds the stand-alone programs and
+# attaches them to a GitHub release for that tag.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  programs:
+    name: Program for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64, archive: zip }
+          - { os: macos-latest, name: macos-arm64, archive: zip }
+          - { os: ubuntu-latest, name: linux-x64, archive: tar.gz }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --no-dev
+      - run: uv run --with pyinstaller pyinstaller --noconfirm packaging/hyperion-roomview.spec
+
+      - name: Start it once
+        shell: bash
+        run: |
+          program=dist/hyperion-roomview
+          [ -f "$program.exe" ] && program="$program.exe"
+          "$program" --version
+
+      - name: Pack it
+        shell: bash
+        run: |
+          name="hyperion-roomview-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          mkdir "$name"
+          cp dist/hyperion-roomview* README.md LICENSE "$name/"
+          if [ "${{ matrix.archive }}" = zip ]; then
+            7z a "$name.zip" "$name" > /dev/null
+          else
+            tar czf "$name.tar.gz" "$name"
+          fi
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: hyperion-roomview-*.${{ matrix.archive }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true

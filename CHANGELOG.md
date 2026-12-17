@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The Hyperion's address can be set on the setup page, with a **Test connection** button, so no
+  configuration file is needed. On first start the room view opens the setup page to ask for it. An address
+  from `HYPERION_HOST` or `--hyperion` still wins and is shown locked.
+- Stand-alone programs for Windows, macOS and Linux, built for each release. They open the room view in the
+  browser and keep their settings in the user's own settings folder.
+- Docker image for amd64 and arm64 on the GitHub Container Registry, published for each release.
+- `--version`.
 - Setup page (`/setup`): every output with the Hyperion's name, type and role, and how it is drawn. In
   **Mapped** mode any output can be drawn at a chosen spot (including wides, transducer seats, or not at
   all), starting from its type; **By type** follows the Hyperion.
